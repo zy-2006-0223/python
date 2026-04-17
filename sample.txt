@@ -1,0 +1,4 @@
+This is a sample text file for streaming demonstration.
+Line 2: FastAPI can stream large files efficiently.
+Line 3: Streaming is useful for large data responses.
+Line 4: No need to load entire file into memory.

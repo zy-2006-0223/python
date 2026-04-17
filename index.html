@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FastAPI Streaming Demo</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { 
+            font-family: 'Segoe UI', system-ui, sans-serif; 
+            max-width: 900px; 
+            margin: 0 auto; 
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        h1 { color: #2c3e50; text-align: center; }
+        .card {
+            background: white;
+            border-radius: 8px;
+            padding: 20px;
+            margin: 15px 0;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        .card h3 { margin-top: 0; color: #3498db; }
+        button {
+            background: #3498db;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        button:hover { background: #2980b9; }
+        button:disabled { background: #bdc3c7; cursor: not-allowed; }
+        .output {
+            background: #2c3e50;
+            color: #ecf0f1;
+            padding: 15px;
+            border-radius: 5px;
+            min-height: 150px;
+            max-height: 300px;
+            overflow-y: auto;
+            font-family: 'Consolas', monospace;
+            font-size: 13px;
+            white-space: pre-wrap;
+            margin-top: 10px;
+        }
+        .status { 
+            padding: 5px 10px; 
+            border-radius: 3px; 
+            font-size: 12px;
+            display: inline-block;
+        }
+        .connected { background: #27ae60; color: white; }
+        .disconnected { background: #e74c3c; color: white; }
+        input {
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            width: 200px;
+            margin-right: 10px;
+        }
+        label { font-weight: 500; }
+    </style>
+</head>
+<body>
+    <h1>FastAPI Streaming API Demo</h1>
+    
+    <div class="card">
+        <h3>1. Text Streaming (Countdown)</h3>
+        <button onclick="startTextStream()">Start Stream</button>
+        <button onclick="stopStream('text')">Stop</button>
+        <span id="text-status" class="status disconnected">Disconnected</span>
+        <div id="text-output" class="output">Waiting for stream...</div>
+    </div>
+    
+    <div class="card">
+        <h3>2. Server-Sent Events (Time Updates)</h3>
+        <button onclick="startSSStream()">Start Events</button>
+        <button onclick="stopStream('sse')">Stop</button>
+        <span id="sse-status" class="status disconnected">Disconnected</span>
+        <div id="sse-output" class="output">Waiting for events...</div>
+    </div>
+    
+    <div class="card">
+        <h3>3. Chat Simulation</h3>
+        <label>Message:</label>
+        <input type="text" id="chat-message" value="Hello, how are you?">
+        <button onclick="startChatStream()">Send</button>
+        <button onclick="stopStream('chat')">Stop</button>
+        <span id="chat-status" class="status disconnected">Disconnected</span>
+        <div id="chat-output" class="output">Chat response will appear here...</div>
+    </div>
+    
+    <div class="card">
+        <h3>4. JSON Streaming (NDJSON)</h3>
+        <button onclick="startJSONStream()">Fetch JSON</button>
+        <button onclick="stopStream('json')">Stop</button>
+        <span id="json-status" class="status disconnected">Disconnected</span>
+        <div id="json-output" class="output">JSON data will appear here...</div>
+    </div>
+
+    <script>
+        let eventSources = {
+            text: null,
+            sse: null,
+            chat: null,
+            json: null
+        };
+
+        function updateStatus(type, connected) {
+            const el = document.getElementById(`${type}-status`);
+            if (connected) {
+                el.className = 'status connected';
+                el.textContent = 'Connected';
+            } else {
+                el.className = 'status disconnected';
+                el.textContent = 'Disconnected';
+            }
+        }
+
+        function stopStream(type) {
+            if (eventSources[type]) {
+                eventSources[type].close();
+                eventSources[type] = null;
+                updateStatus(type, false);
+            }
+        }
+
+        function startTextStream() {
+            stopStream('text');
+            const output = document.getElementById('text-output');
+            output.textContent = '';
+            
+            eventSources.text = new EventSource('http://localhost:8000/stream/text');
+            updateStatus('text', true);
+            
+            eventSources.text.onmessage = (e) => {
+                output.textContent += e.data + '\n';
+                output.scrollTop = output.scrollHeight;
+            };
+            
+            eventSources.text.onerror = () => {
+                stopStream('text');
+            };
+        }
+
+        function startSSStream() {
+            stopStream('sse');
+            const output = document.getElementById('sse-output');
+            output.textContent = '';
+            
+            eventSources.sse = new EventSource('http://localhost:8000/stream/events');
+            updateStatus('sse', true);
+            
+            eventSources.sse.onmessage = (e) => {
+                output.textContent += `Generic: ${e.data}\n`;
+                output.scrollTop = output.scrollHeight;
+            };
+            
+            eventSources.sse.addEventListener('time_update', (e) => {
+                output.textContent += `Time Update: ${e.data}\n`;
+                output.scrollTop = output.scrollHeight;
+            });
+            
+            eventSources.sse.addEventListener('close', (e) => {
+                output.textContent += `Stream End: ${e.data}\n`;
+                stopStream('sse');
+            });
+            
+            eventSources.sse.onerror = () => {
+                stopStream('sse');
+            };
+        }
+
+        function startChatStream() {
+            stopStream('chat');
+            const output = document.getElementById('chat-output');
+            const message = document.getElementById('chat-message').value;
+            output.textContent = '';
+            
+            eventSources.chat = new EventSource(`http://localhost:8000/stream/chat?message=${encodeURIComponent(message)}`);
+            updateStatus('chat', true);
+            
+            eventSources.chat.onmessage = (e) => {
+                const data = JSON.parse(e.data);
+                output.textContent += data.word + ' ';
+                output.scrollTop = output.scrollHeight;
+            };
+            
+            eventSources.chat.addEventListener('done', (e) => {
+                output.textContent += '\n[Stream Complete]';
+                stopStream('chat');
+            });
+            
+            eventSources.chat.onerror = () => {
+                stopStream('chat');
+            };
+        }
+
+        async function startJSONStream() {
+            stopStream('json');
+            const output = document.getElementById('json-output');
+            output.textContent = '';
+            
+            try {
+                updateStatus('json', true);
+                const response = await fetch('http://localhost:8000/stream/json');
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder();
+                
+                let buffer = '';
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+                    
+                    buffer += decoder.decode(value, { stream: true });
+                    const lines = buffer.split('\n');
+                    buffer = lines.pop() || '';
+                    
+                    for (const line of lines) {
+                        if (line.trim()) {
+                            output.textContent += line + '\n';
+                        }
+                    }
+                }
+            } catch (err) {
+                output.textContent = 'Error: ' + err.message;
+            }
+            updateStatus('json', false);
+        }
+    </script>
+</body>
+</html>
